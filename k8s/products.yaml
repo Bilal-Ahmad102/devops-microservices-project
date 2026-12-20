@@ -22,6 +22,8 @@ spec:
           resources:
             requests: {cpu: 100m, memory: 96Mi}
             limits: {cpu: 300m, memory: 192Mi}
+          lifecycle:
+            preStop: {exec: {command: [sleep, "5"]}}  # let the Service drop the pod before it stops
           readinessProbe:
             httpGet: {path: /health, port: 5000}
             periodSeconds: 5
