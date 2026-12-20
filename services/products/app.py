@@ -1,31 +1,33 @@
+"""Products service: owns the catalogue and stock."""
 import os
 import time
 
 from flask import Flask, jsonify, request
 from prometheus_flask_exporter import PrometheusMetrics
 from sqlalchemy import create_engine, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, OperationalError
+
+engine = create_engine(os.getenv("DATABASE_URL", "sqlite:///products.db"), pool_pre_ping=True)
+
+
+def init_db(retries=30):
+    for _ in range(retries):
+        try:
+            with engine.begin() as db:
+                db.execute(text("CREATE TABLE IF NOT EXISTS products "
+                                "(id INTEGER PRIMARY KEY, name TEXT, price NUMERIC, stock INTEGER)"))
+                if not db.execute(text("SELECT COUNT(*) FROM products")).scalar():
+                    db.execute(text("INSERT INTO products VALUES "
+                                    "(1,'Keyboard',25,100000),(2,'Mouse',10,100000),(3,'Monitor',150,100000)"))
+            return
+        except (OperationalError, IntegrityError):  # database not ready, or another replica seeded first
+            time.sleep(1)
+    raise RuntimeError("database unavailable")
+
 
 app = Flask(__name__)
 PrometheusMetrics(app)
-db = create_engine(os.environ.get("DATABASE_URL", "sqlite:///products.db"), pool_pre_ping=True)
-
-
-def init_db(attempts=30):
-    # Retries while the database starts, or while another replica is creating the table.
-    for attempt in range(attempts):
-        try:
-            with db.begin() as c:
-                c.execute(text("CREATE TABLE IF NOT EXISTS products "
-                               "(id INTEGER PRIMARY KEY, name TEXT, price NUMERIC, stock INTEGER)"))
-                c.execute(text("INSERT INTO products VALUES (1,'Keyboard',25,1000000),"
-                               "(2,'Mouse',10,1000000),(3,'Monitor',150,1000000) "
-                               "ON CONFLICT (id) DO NOTHING"))
-            return
-        except SQLAlchemyError:
-            if attempt == attempts - 1:
-                raise
-            time.sleep(2)
+init_db()
 
 
 @app.get("/health")
@@ -35,23 +37,17 @@ def health():
 
 @app.get("/products")
 def products():
-    with db.connect() as c:
-        rows = c.execute(text("SELECT id, name, price, stock FROM products ORDER BY id"))
-        return jsonify([{**r._mapping, "price": float(r.price)} for r in rows])
+    with engine.connect() as db:
+        rows = db.execute(text("SELECT id, name, price, stock FROM products ORDER BY id"))
+        return jsonify([{"id": r.id, "name": r.name, "price": float(r.price), "stock": r.stock} for r in rows])
 
 
 @app.post("/products/<int:product_id>/reserve")
 def reserve(product_id):
-    qty = (request.get_json(silent=True) or {}).get("qty")
-    if type(qty) is not int or not 1 <= qty <= 100:
-        return {"error": "qty must be a whole number from 1 to 100"}, 400
-    with db.begin() as c:
-        # One statement, so two buyers cannot take the same stock.
-        done = c.execute(text("UPDATE products SET stock = stock - :q WHERE id = :i AND stock >= :q"),
-                         {"q": qty, "i": product_id}).rowcount
-    if not done:
-        return {"error": "unknown product or not enough stock"}, 409
-    return {"reserved": qty}
-
-
-init_db()
+    quantity = (request.get_json(silent=True) or {}).get("quantity")
+    if type(quantity) is not int or quantity < 1:
+        return {"error": "quantity must be a positive integer"}, 400
+    with engine.begin() as db:
+        done = db.execute(text("UPDATE products SET stock = stock - :q WHERE id = :id AND stock >= :q"),
+                          {"q": quantity, "id": product_id}).rowcount
+    return ({"reserved": quantity}, 200) if done else ({"error": "not enough stock"}, 409)

@@ -1,4 +1,4 @@
-# Local and CI testing only; the password here protects a throwaway database.
+# Stack used by the functional test stage. The password protects a throwaway test database.
 x-db: &db
   DATABASE_URL: postgresql+psycopg://shop:shop@db:5432/shop
 services:
@@ -15,5 +15,7 @@ services:
     depends_on: [db, products]
   frontend:
     build: services/frontend
-    ports: ["8000:5000"]
     depends_on: [products, orders]
+  selenium:
+    image: selenium/standalone-chrome:latest
+    shm_size: 2gb

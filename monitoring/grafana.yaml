@@ -1,0 +1,266 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: grafana-datasource, namespace: monitoring}
+data:
+  prometheus.yaml: |
+    apiVersion: 1
+    datasources:
+      - {name: Prometheus, uid: prom, type: prometheus, access: proxy, url: http://prometheus:9090, isDefault: true}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: grafana-provider, namespace: monitoring}
+data:
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - {name: default, type: file, options: {path: /var/lib/grafana/dashboards}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: grafana-dashboard, namespace: monitoring}
+data:
+  mini-shop.json: |
+    {
+     "uid": "mini-shop",
+     "title": "Mini Shop",
+     "refresh": "10s",
+     "time": {
+      "from": "now-30m",
+      "to": "now"
+     },
+     "schemaVersion": 39,
+     "panels": [
+      {
+       "id": 1,
+       "type": "timeseries",
+       "title": "CPU used per pod (cores)",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 7
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "none"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"default\",pod!=\"\"}[1m]))",
+         "legendFormat": "{{pod}}"
+        }
+       ]
+      },
+      {
+       "id": 2,
+       "type": "timeseries",
+       "title": "Memory used per pod",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 7
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "bytes"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "expr": "max by (pod) (container_memory_working_set_bytes{namespace=\"default\",pod!=\"\"})",
+         "legendFormat": "{{pod}}"
+        }
+       ]
+      },
+      {
+       "id": 3,
+       "type": "timeseries",
+       "title": "Running replicas",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 12,
+        "h": 7
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "none"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "expr": "kube_deployment_status_replicas_available{namespace=\"default\"}",
+         "legendFormat": "{{deployment}}"
+        }
+       ]
+      },
+      {
+       "id": 4,
+       "type": "timeseries",
+       "title": "Container restarts",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 12,
+        "h": 7
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "none"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "expr": "sum by (pod) (kube_pod_container_status_restarts_total{namespace=\"default\"})",
+         "legendFormat": "{{pod}}"
+        }
+       ]
+      },
+      {
+       "id": 5,
+       "type": "timeseries",
+       "title": "Unavailable pods",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 7
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "none"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "expr": "kube_deployment_status_replicas_unavailable{namespace=\"default\"}",
+         "legendFormat": "{{deployment}}"
+        }
+       ]
+      },
+      {
+       "id": 6,
+       "type": "timeseries",
+       "title": "Requests per second",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 7
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "reqps"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "expr": "sum by (app) (rate(flask_http_request_total[1m]))",
+         "legendFormat": "{{app}}"
+        }
+       ]
+      },
+      {
+       "id": 7,
+       "type": "timeseries",
+       "title": "95th percentile response time",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 7
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "s"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "expr": "histogram_quantile(0.95, sum by (app, le) (rate(flask_http_request_duration_seconds_bucket[1m])))",
+         "legendFormat": "{{app}}"
+        }
+       ]
+      }
+     ]
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: grafana, namespace: monitoring}
+spec:
+  selector: {matchLabels: {app: grafana}}
+  template:
+    metadata: {labels: {app: grafana}}
+    spec:
+      containers:
+        - name: grafana
+          image: grafana/grafana:11.4.0
+          env:
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "true"}
+            - {name: GF_AUTH_ANONYMOUS_ORG_ROLE, value: Viewer}
+          ports: [{containerPort: 3000}]
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 384Mi}
+          volumeMounts:
+            - {name: datasource, mountPath: /etc/grafana/provisioning/datasources}
+            - {name: provider, mountPath: /etc/grafana/provisioning/dashboards}
+            - {name: dashboard, mountPath: /var/lib/grafana/dashboards}
+      volumes:
+        - {name: datasource, configMap: {name: grafana-datasource}}
+        - {name: provider, configMap: {name: grafana-provider}}
+        - {name: dashboard, configMap: {name: grafana-dashboard}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: grafana, namespace: monitoring}
+spec:
+  type: NodePort
+  selector: {app: grafana}
+  ports: [{port: 3000, nodePort: 30030}]
