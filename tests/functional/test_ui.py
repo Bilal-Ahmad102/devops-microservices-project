@@ -23,7 +23,7 @@ def driver(request):
 
 def test_home_page_lists_products(driver):
     driver.get(APP)
-    assert driver.title == "Mega Shop"
+    assert driver.title == "Mini Shop"
     names = [o.text for o in Select(driver.find_element(By.NAME, "product_id")).options]
     assert any("Keyboard" in n for n in names)
 
