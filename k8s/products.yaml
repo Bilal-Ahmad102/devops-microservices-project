@@ -27,6 +27,8 @@ spec:
           readinessProbe:
             httpGet: {path: /health, port: 5000}
             periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 6
           livenessProbe:
             httpGet: {path: /health, port: 5000}
             initialDelaySeconds: 20
