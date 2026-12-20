@@ -1,0 +1,19 @@
+# Local and CI testing only; the password here protects a throwaway database.
+x-db: &db
+  DATABASE_URL: postgresql+psycopg://shop:shop@db:5432/shop
+services:
+  db:
+    image: postgres:17-alpine
+    environment: {POSTGRES_USER: shop, POSTGRES_PASSWORD: shop, POSTGRES_DB: shop}
+  products:
+    build: services/products
+    environment: *db
+    depends_on: [db]
+  orders:
+    build: services/orders
+    environment: *db
+    depends_on: [db, products]
+  frontend:
+    build: services/frontend
+    ports: ["8000:5000"]
+    depends_on: [products, orders]
