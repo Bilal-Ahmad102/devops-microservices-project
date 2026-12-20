@@ -10,7 +10,7 @@ client = app.test_client()
 
 
 def test_lists_seeded_products():
-    assert [p["name"] for p in client.get("/products").json] == ["Keyboard", "Mouse", "Printer"]
+    assert [p["name"] for p in client.get("/products").json] == ["Keyboard", "Mouse", "Monitor"]
 
 
 def test_reserve_reduces_stock():
